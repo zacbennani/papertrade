@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaperTrade — Practice Trading Simulator</title>
+<style>
+:root{
+  --paper:#F7F5EF; --card:#FFFFFF; --ink:#1B2420; --muted:#68736C;
+  --line:#E3E0D6; --line2:#EFECE3;
+  --gain:#0B7A45; --gainbg:#E7F4EC; --loss:#C2382E; --lossbg:#FBEAE8;
+  --accent:#0B7A45; --tape:#14201A; --tapetext:#D9E6DD;
+  --mono:ui-monospace,"SF Mono","Cascadia Code",Consolas,Menlo,monospace;
+  --serif:Georgia,"Iowan Old Style","Times New Roman",serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.45}
+button{font:inherit;cursor:pointer;color:inherit;background:none;border:none}
+input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.up{color:var(--gain)} .down{color:var(--loss)}
+
+/* ---- ticker tape ---- */
+.tape{background:var(--tape);color:var(--tapetext);overflow:hidden;white-space:nowrap;border-bottom:3px double #3A4C41}
+.tape-inner{display:inline-block;padding:6px 0;animation:tape 90s linear infinite}
+.tape-item{font-family:var(--mono);font-size:12px;margin:0 18px}
+.tape-item b{font-weight:600;margin-right:6px}
+@keyframes tape{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion: reduce){.tape-inner{animation:none}}
+
+/* ---- header ---- */
+header{display:flex;align-items:center;gap:22px;flex-wrap:wrap;max-width:1440px;margin:0 auto;padding:14px 20px;border-bottom:1px solid var(--line)}
+.wordmark{font-family:var(--serif);font-style:italic;font-size:26px;letter-spacing:.2px}
+.wordmark span{color:var(--accent)}
+.wordmark small{display:block;font-family:var(--sans);font-style:normal;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.hstats{display:flex;gap:26px;flex-wrap:wrap;margin-left:auto}
+.hstat{min-width:110px}
+.hstat .lbl{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.hstat .val{font-family:var(--mono);font-size:17px;font-weight:600}
+.hstat .sub{font-family:var(--mono);font-size:11px}
+.learn-btn{border:1px solid var(--ink);border-radius:999px;padding:8px 16px;font-weight:600;background:var(--card)}
+.learn-btn:hover{background:var(--ink);color:var(--paper)}
+
+/* ---- layout ---- */
+.wrap{max-width:1440px;margin:0 auto;padding:16px 20px;display:grid;grid-template-columns:262px minmax(0,1fr) 318px;gap:16px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px}
+
+/* ---- sidebar list ---- */
+.side{position:sticky;top:12px}
+.search{padding:10px;border-bottom:1px solid var(--line)}
+.search input{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--paper)}
+.stocklist{max-height:70vh;overflow-y:auto}
+.srow{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line2)}
+.srow:hover{background:var(--paper)}
+.srow.sel{background:var(--gainbg);box-shadow:inset 3px 0 0 var(--accent)}
+.srow .sym{font-weight:700;font-size:13px}
+.srow .nm{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+.srow .right{margin-left:auto;text-align:right}
+.srow .px{font-family:var(--mono);font-size:12.5px;font-weight:600}
+.chip{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:6px}
+.chip.up{background:var(--gainbg)} .chip.down{background:var(--lossbg)}
+
+/* ---- chart column ---- */
+.chart-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:14px 16px 4px}
+.chart-head h1{font-family:var(--serif);font-size:24px;font-weight:600}
+.chart-head .nm{color:var(--muted);font-size:12px}
+.bigpx{font-family:var(--mono);font-size:24px;font-weight:700;margin-left:auto}
+.bigchg{font-family:var(--mono);font-size:13px;font-weight:600;width:100%;text-align:right;margin-top:-4px}
+.tfrow{display:flex;align-items:center;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line2)}
+.tf{padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;color:var(--muted)}
+.tf.on{background:var(--ink);color:var(--paper)}
+.tf:hover:not(.on){background:var(--line2)}
+.smatog{margin-left:auto;font-size:11.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.chartbox{position:relative;padding:6px 8px 10px}
+canvas{display:block;width:100%;height:380px;touch-action:pan-y}
+.ohlc{position:absolute;top:10px;left:16px;font-family:var(--mono);font-size:11px;color:var(--muted);background:rgba(255,255,255,.88);padding:2px 6px;border-radius:6px;pointer-events:none;display:none}
+
+/* ---- tabs ---- */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);padding:0 10px;margin-top:16px}
+.tab{padding:10px 14px;font-weight:600;font-size:13px;color:var(--muted);border-bottom:2px solid transparent}
+.tab.on{color:var(--ink);border-color:var(--accent)}
+.tabbody{padding:4px 0 8px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:right;padding:8px 12px;border-bottom:1px solid var(--line2);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+td{padding:9px 12px;border-bottom:1px solid var(--line2);text-align:right}
+td .sub{display:block;font-size:10.5px;color:var(--muted)}
+.empty{padding:26px;text-align:center;color:var(--muted);font-size:12.5px}
+.cancel{color:var(--loss);font-weight:600;font-size:11.5px;border:1px solid var(--lossbg);background:var(--lossbg);border-radius:6px;padding:3px 8px}
+
+/* ---- trade ticket ---- */
+.ticket{position:sticky;top:12px;overflow:hidden}
+.ticket-head{padding:12px 14px;border-bottom:1px solid var(--line);font-weight:700}
+.ticket-head .num{float:right}
+.sides{display:flex;border-bottom:1px solid var(--line)}
+.sidebtn{flex:1;padding:10px;font-weight:700;color:var(--muted);border-bottom:2px solid transparent}
+.sidebtn.buy.on{color:var(--gain);border-color:var(--gain)}
+.sidebtn.sell.on{color:var(--loss);border-color:var(--loss)}
+.tbody{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.frow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.frow label{font-size:12px;color:var(--muted);font-weight:600}
+.frow select,.frow input{border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:138px;background:var(--paper);text-align:right;font-family:var(--mono)}
+.frow select{font-family:var(--sans);text-align:left}
+.maxlink{font-size:10.5px;color:var(--accent);font-weight:700;margin-left:6px}
+.est{border-top:1px dashed var(--line);padding-top:10px;font-size:12.5px;display:flex;justify-content:space-between}
+.est b{font-family:var(--mono)}
+.bp{font-size:11px;color:var(--muted);display:flex;justify-content:space-between}
+.err{color:var(--loss);font-size:11.5px;min-height:14px}
+.submit{width:100%;padding:12px;border-radius:999px;font-weight:700;color:#fff;background:var(--gain)}
+.submit.sell{background:var(--loss)}
+.submit:disabled{opacity:.45;cursor:not-allowed}
+.tickfoot{padding:10px 14px;background:var(--paper);border-top:1px solid var(--line);font-size:10.5px;color:var(--muted);line-height:1.5}
+
+/* ---- toasts ---- */
+.toasts{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:60}
+.toast{background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25);animation:pop .18s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.toast{animation:none}}
+
+/* ---- learn overlay ---- */
+.learn{position:fixed;inset:0;background:var(--paper);z-index:50;overflow-y:auto;display:none}
+.learn.open{display:block}
+.learn-in{max-width:1080px;margin:0 auto;padding:26px 20px 60px}
+.learn-top{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+.learn-top h2{font-family:var(--serif);font-style:italic;font-size:30px}
+.close{margin-left:auto;border:1px solid var(--ink);border-radius:999px;padding:7px 16px;font-weight:700;background:var(--card)}
+.learn-sub{color:var(--muted);max-width:640px;margin-bottom:22px}
+.anatomy{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:26px}
+.anatomy h3,.patgroup h3{font-family:var(--serif);font-size:19px;margin-bottom:4px}
+.anatomy p{color:var(--muted);font-size:13px;max-width:660px;margin-bottom:10px}
+.patgroup{margin-top:26px}
+.patgroup .gsub{color:var(--muted);font-size:12.5px;margin-bottom:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card svg{display:block;margin:0 auto 8px}
+.card h4{font-size:14px;margin-bottom:2px}
+.badge{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-bottom:8px}
+.badge.bull{background:var(--gainbg);color:var(--gain)}
+.badge.bear{background:var(--lossbg);color:var(--loss)}
+.badge.neut{background:var(--line2);color:var(--muted)}
+.card p{font-size:12px;color:var(--muted);line-height:1.5}
+.card .tip{margin-top:6px;font-size:11.5px;color:var(--ink)}
+.card .tip b{color:var(--accent)}
+
+footer{max-width:1440px;margin:0 auto;padding:10px 20px 30px;color:var(--muted);font-size:11px}
+
+/* ---- responsive ---- */
+@media (max-width:1080px){
+  .wrap{grid-template-columns:minmax(0,1fr) 300px}
+  .side{grid-column:1/-1;position:static}
+  .stocklist{max-height:36vh}
+}
+@media (max-width:760px){
+  .wrap{grid-template-columns:1fr}
+  .ticket{position:static}
+  canvas{height:300px}
+  .hstats{gap:14px}
+}
+</style>
+</head>
+<body>
+
+<div class="tape" aria-hidden="true"><div class="tape-inner" id="tape"></div></div>
+
+<header>
+  <div class="wordmark">Paper<span>Trade</span><small>Practice trading &middot; simulated market</small></div>
+  <div class="hstats">
+    <div class="hstat"><div class="lbl">Portfolio value</div><div class="val num" id="hVal">$100,000.00</div><div class="sub num" id="hDay">—</div></div>
+    <div class="hstat"><div class="lbl">Buying power</div><div class="val num" id="hCash">$100,000.00</div></div>
+    <div class="hstat"><div class="lbl">Total return</div><div class="val num" id="hTot">$0.00</div><div class="sub num" id="hTotPct">0.00%</div></div>
+  </div>
+  <button class="learn-btn" id="openLearn">📖 Learn candles</button>
+</header>
+
+<div class="wrap">
+
+  <!-- sidebar -->
+  <div class="panel side">
+    <div class="search"><input id="search" type="search" placeholder="Search 35 stocks…" aria-label="Search stocks"></div>
+    <div class="stocklist" id="stocklist"></div>
+  </div>
+
+  <!-- chart + tabs -->
+  <div>
+    <div class="panel">
+      <div class="chart-head">
+        <h1 id="cSym">AAPL</h1><span class="nm" id="cName">Apple Inc.</span>
+        <span class="bigpx num" id="cPx">—</span>
+        <span class="bigchg" id="cChg">—</span>
+      </div>
+      <div class="tfrow" id="tfrow">
+        <button class="tf on" data-tf="1D">1D</button>
+        <button class="tf" data-tf="1W">1W</button>
+        <button class="tf" data-tf="1M">1M</button>
+        <button class="tf" data-tf="3M">3M</button>
+        <button class="tf" data-tf="1Y">1Y</button>
+        <label class="smatog"><input type="checkbox" id="smaTog"> SMA 20</label>
+      </div>
+      <div class="chartbox">
+        <canvas id="chart"></canvas>
+        <div class="ohlc" id="ohlc"></div>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button class="tab on" data-tab="pos">Positions</button>
+      <button class="tab" data-tab="ord">Open orders</button>
+      <button class="tab" data-tab="hist">History</button>
+    </div>
+    <div class="panel tabbody" id="tabbody"></div>
+  </div>
+
+  <!-- trade ticket -->
+  <div class="panel ticket">
+    <div class="ticket-head"><span id="tSym">AAPL</span><span class="num" id="tPx">—</span></div>
+    <div class="sides">
+      <button class="sidebtn buy on" id="btnBuy">Buy</button>
+      <button class="sidebtn sell" id="btnSell">Sell</button>
+    </div>
+    <div class="tbody">
+      <div class="frow"><label for="ordType">Order type</label>
+        <select id="ordType">
+          <option value="market">Market order</option>
+          <option value="limit">Limit order</option>
+          <option value="stop">Stop order</option>
+          <option value="stoplimit">Stop limit order</option>
+        </select>
+      </div>
+      <div class="frow"><label for="qtyMode">Enter in</label>
+        <select id="qtyMode"><option value="shares">Shares</option><option value="dollars">Dollars</option></select>
+      </div>
+      <div class="frow"><label for="qty" id="qtyLbl">Shares<button class="maxlink" id="maxBtn" type="button">Max</button></label>
+        <input id="qty" inputmode="decimal" placeholder="0">
+      </div>
+      <div class="frow" id="rowStop" style="display:none"><label for="stopPx">Stop price</label><input id="stopPx" inputmode="decimal" placeholder="0.00"></div>
+      <div class="frow" id="rowLimit" style="display:none"><label for="limitPx">Limit price</label><input id="limitPx" inputmode="decimal" placeholder="0.00"></div>
+      <div class="est"><span id="estLbl">Estimated cost</span><b id="estVal">$0.00</b></div>
+      <div class="bp"><span id="bpLbl">Buying power</span><span class="num" id="bpVal">$100,000.00</span></div>
+      <div class="err" id="tErr"></div>
+      <button class="submit" id="submitBtn" disabled>Review order</button>
+    </div>
+    <div class="tickfoot">Simulated fills, no real money. Market orders fill instantly; limit and stop orders fill when the live price crosses your trigger. Refreshing the page starts a fresh $100,000 account.</div>
+  </div>
+</div>
+
+<footer>PaperTrade runs entirely in this file — share it by email, download, double-click, trade. Prices are simulated to move like the real tickers they're modeled on and are for practice only, not investment advice.</footer>
+
+<div class="toasts" id="toasts"></div>
+
+<div class="learn" id="learn" role="dialog" aria-label="Candlestick guide">
+  <div class="learn-in">
+    <div class="learn-top"><h2>Reading the candles</h2><button class="close" id="closeLearn">Close ✕</button></div>
+    <p class="learn-sub">Every candle tells you four things about a slice of time: where price <b>opened</b>, where it <b>closed</b>, and how <b>high</b> and <b>low</b> it traveled in between. Patterns of two or three candles hint at who's winning — buyers or sellers.</p>
+    <div class="anatomy" id="anatomy"></div>
+    <div id="patterns"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ================= 35-stock universe & simulated market engine ================= */
+const STOCKS=[
+ ['AAPL','Apple Inc.',255,.26],['MSFT','Microsoft Corp.',515,.24],['GOOGL','Alphabet Inc.',315,.28],
+ ['AMZN','Amazon.com Inc.',235,.30],['NVDA','NVIDIA Corp.',190,.45],['META','Meta Platforms',655,.34],
+ ['TSLA','Tesla Inc.',420,.55],['BRK.B','Berkshire Hathaway',505,.16],['JPM','JPMorgan Chase',300,.22],
+ ['V','Visa Inc.',365,.20],['WMT','Walmart Inc.',112,.18],['UNH','UnitedHealth Group',335,.30],
+ ['XOM','Exxon Mobil',118,.24],['JNJ','Johnson & Johnson',158,.15],['PG','Procter & Gamble',162,.14],
+ ['MA','Mastercard Inc.',585,.20],['HD','Home Depot',405,.21],['COST','Costco Wholesale',960,.20],
+ ['ORCL','Oracle Corp.',235,.32],['BAC','Bank of America',52,.26],['KO','Coca-Cola Co.',71,.14],
+ ['PEP','PepsiCo Inc.',152,.15],['DIS','Walt Disney Co.',112,.26],['NFLX','Netflix Inc.',1080,.34],
+ ['AMD','Advanced Micro Devices',215,.46],['INTC','Intel Corp.',40,.40],['CRM','Salesforce Inc.',265,.32],
+ ['ADBE','Adobe Inc.',345,.30],['PYPL','PayPal Holdings',68,.38],['UBER','Uber Technologies',92,.36],
+ ['COIN','Coinbase Global',310,.75],['PLTR','Palantir Technologies',165,.58],['SOFI','SoFi Technologies',26,.58],
+ ['F','Ford Motor Co.',12,.30],['GME','GameStop Corp.',28,.85]
+];
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hash(s){let h=1779033703;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}return h>>>0}
+
+const DAYS=252, INTRA_N=78; // 1y of daily candles; 78 five-minute candles per day
+const market={}; // sym -> stock state
+
+function genDaily(sym,base,vol){
+  const rng=mulberry32(hash(sym)); const dSig=vol/16;
+  // random walk, then rescale so the final close lands on the real-world anchor price
+  let closes=[1];
+  for(let i=1;i<DAYS;i++) closes.push(closes[i-1]*(1+(rng()*2-1)*dSig+dSig*dSig*.3));
+  const k=base/closes[DAYS-1]; closes=closes.map(c=>c*k);
+  const avgVol=(2+rng()*60)*1e6, out=[];
+  for(let i=0;i<DAYS;i++){
+    const c=closes[i], o=i?closes[i-1]*(1+(rng()*2-1)*dSig*.5):c*(1-(rng()-.5)*dSig);
+    const h=Math.max(o,c)*(1+rng()*dSig*.55), l=Math.min(o,c)*(1-rng()*dSig*.55);
+    out.push({o,h,l,c,v:avgVol*(.45+rng()*1.1)});
+  }
+  return {candles:out,avgVol,rng,dSig};
+}
+// Brownian-bridge intraday path from open -> close in n candles
+function genBridge(rng,open,close,n,amp){
+  const cl=[],cs=[];
+  for(let i=1;i<=n;i++){
+    const t=i/n, mid=open+(close-open)*t;
+    cl.push(i===n?close:mid+(rng()*2-1)*amp*Math.sqrt(Math.max(t*(1-t),0))*2);
+  }
+  let prev=open;
+  for(const c of cl){
+    const h=Math.max(prev,c)*(1+rng()*amp/open*.5), l=Math.min(prev,c)*(1-rng()*amp/open*.5);
+    cs.push({o:prev,h,l,c,v:0}); prev=c;
+  }
+  return cs;
+}
+function initStock([sym,name,base,vol]){
+  const g=genDaily(sym,base,vol);
+  const daily=g.candles, today=daily[DAYS-1];
+  const amp=base*g.dSig*.8;
+  const intra=genBridge(g.rng,today.o,today.c,INTRA_N,amp);
+  intra.forEach(c=>c.v=g.avgVol/INTRA_N*(.4+g.rng()*1.2));
+  market[sym]={sym,name,vol,rng:g.rng,dSig:g.dSig,avgVol:g.avgVol,
+    daily,intra,week:null,price:today.c,prevClose:daily[DAYS-2].c,
+    dayOpenMin:390-INTRA_N*5};
+}
+STOCKS.forEach(initStock);
+
+function weekSeries(st){ // 5 days of 30-min candles, built on demand
+  if(st.week) return st.week;
+  const out=[];
+  for(let d=DAYS-5;d<DAYS-1;d++){
+    const day=st.daily[d];
+    const b=genBridge(st.rng,day.o,day.c,13,day.o*st.dSig*.8);
+    b.forEach(c=>c.v=st.avgVol/13*(.4+st.rng()*1.2)); out.push(...b);
+  }
+  // today's 30-min candles aggregate live from the 5-min series
+  st.week=out; return out;
+}
+function aggIntra(st,per){ // aggregate today's 5-min candles into `per`-candle bars
+  const src=st.intra,out=[];
+  for(let i=0;i<src.length;i+=per){
+    const sl=src.slice(i,i+per);
+    out.push({o:sl[0].o,c:sl[sl.length-1].c,h:Math.max(...sl.map(x=>x.h)),l:Math.min(...sl.map(x=>x.l)),v:sl.reduce((a,x)=>a+x.v,0)});
+  }
+  return out;
+}
+/* ---- live tick ---- */
+let tickCount=0;
+function tickStock(st){
+  const move=(st.rng()*2-1)*st.price*st.dSig*.045;
+  st.price=Math.max(.01,st.price+move);
+  const t=st.daily[DAYS-1];
+  t.c=st.price; t.h=Math.max(t.h,st.price); t.l=Math.min(t.l,st.price); t.v+=st.avgVol*.0004*(.5+st.rng());
+  const li=st.intra[st.intra.length-1];
+  li.c=st.price; li.h=Math.max(li.h,st.price); li.l=Math.min(li.l,st.price); li.v+=st.avgVol/INTRA_N*.05;
+}
+function pushNewCandles(){ // every ~15s a fresh 5-min candle starts
+  for(const sym in market){const st=market[sym];
+    st.intra.push({o:st.price,h:st.price,l:st.price,c:st.price,v:0});
+    if(st.intra.length>110) st.intra.shift();
+    st.week=null;
+  }
+}
+/* ================= formatting & shared state ================= */
+const $=id=>document.getElementById(id);
+const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const fmt$=n=>usd.format(n);
+const sign$=n=>(n>=0?'+':'−')+fmt$(Math.abs(n)).replace('$','$');
+const pct=n=>(n>=0?'+':'−')+Math.abs(n).toFixed(2)+'%';
+const fmtSh=n=>{const s=n.toFixed(4);return parseFloat(s).toString()};
+const fmtVol=v=>v>=1e9?(v/1e9).toFixed(1)+'B':v>=1e6?(v/1e6).toFixed(1)+'M':(v/1e3).toFixed(0)+'K';
+
+const state={sym:'AAPL',tf:'1D',side:'buy',hover:-1,tab:'pos'};
+
+/* trading-day date labels for the daily history */
+const dayDates=(()=>{const a=[];let d=new Date();while(a.length<DAYS){if(d.getDay()!==0&&d.getDay()!==6)a.unshift(new Date(d));d=new Date(d.getTime()-864e5)}return a})();
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dLbl=d=>MONTHS[d.getMonth()]+' '+d.getDate();
+const tLbl=i=>{const m=570+i*5,h=Math.floor(m/60),mm=m%60;const h12=((h+11)%12)+1;return h12+':'+String(mm).padStart(2,'0')};
+
+function series(){
+  const st=market[state.sym];
+  if(state.tf==='1D') return {c:st.intra,lbl:i=>tLbl(i),intra:true};
+  if(state.tf==='1W'){const w=weekSeries(st).concat(aggIntra(st,6));
+    return {c:w,lbl:i=>{const di=Math.min(Math.floor(i/13),4);return dLbl(dayDates[DAYS-5+di])},intra:true};}
+  const n=state.tf==='1M'?22:state.tf==='3M'?66:DAYS;
+  return {c:market[state.sym].daily.slice(-n),lbl:i=>dLbl(dayDates[DAYS-n+i]),intra:false};
+}
+/* ================= candlestick chart (canvas) ================= */
+const cv=$('chart'),ctx=cv.getContext('2d');
+const CSS=getComputedStyle(document.documentElement);
+const C={gain:CSS.getPropertyValue('--gain').trim(),loss:CSS.getPropertyValue('--loss').trim(),
+  grid:'#EDEAE0',ax:'#9AA39C',ink:'#1B2420',sma:'#B8860B'};
+
+function draw(){
+  const rect=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(rect.width*dpr)){cv.width=Math.round(rect.width*dpr);cv.height=Math.round(rect.height*dpr)}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const W=rect.width,H=rect.height;
+  ctx.clearRect(0,0,W,H);
+  const s=series(),data=s.c,n=data.length;
+  const padR=54,padT=8,padB=20,padL=6;
+  const plotW=W-padL-padR,plotH=H-padT-padB,volH=plotH*.16,priceH=plotH-volH-6;
+
+  let lo=Infinity,hi=-Infinity,vMax=0;
+  for(const k of data){lo=Math.min(lo,k.l);hi=Math.max(hi,k.h);vMax=Math.max(vMax,k.v)}
+  // SMA 20
+  let sma=null;
+  if($('smaTog').checked&&n>=21){sma=new Array(n).fill(null);let run=0;
+    for(let i=0;i<n;i++){run+=data[i].c;if(i>=20)run-=data[i-20].c;if(i>=19){sma[i]=run/20;lo=Math.min(lo,sma[i]);hi=Math.max(hi,sma[i])}}}
+  const span=(hi-lo)||1;lo-=span*.05;hi+=span*.05;
+  const X=i=>padL+(i+.5)*plotW/n, Y=p=>padT+(hi-p)/(hi-lo)*priceH;
+
+  // grid + y labels
+  ctx.font='10px '+CSS.getPropertyValue('--mono');ctx.fillStyle=C.ax;ctx.strokeStyle=C.grid;ctx.lineWidth=1;
+  for(let g=0;g<=4;g++){const p=lo+(hi-lo)*g/4,y=Y(p);
+    ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();
+    ctx.fillText(fmt$(p).replace('$','$'),W-padR+6,y+3);}
+  // x labels
+  const step=Math.max(1,Math.ceil(n/6));
+  ctx.textAlign='center';
+  for(let i=0;i<n;i+=step) ctx.fillText(s.lbl(i),X(i),H-6);
+  ctx.textAlign='left';
+
+  // candles + volume
+  const cw=Math.max(1.5,Math.min(14,plotW/n*.68));
+  for(let i=0;i<n;i++){const k=data[i],up=k.c>=k.o,col=up?C.gain:C.loss;
+    ctx.strokeStyle=col;ctx.fillStyle=col;
+    ctx.beginPath();ctx.moveTo(X(i),Y(k.h));ctx.lineTo(X(i),Y(k.l));ctx.stroke();
+    const y1=Y(Math.max(k.o,k.c)),y2=Y(Math.min(k.o,k.c));
+    ctx.fillRect(X(i)-cw/2,y1,cw,Math.max(1,y2-y1));
+    ctx.globalAlpha=.45;
+    const vh=(k.v/vMax)*volH;
+    ctx.fillRect(X(i)-cw/2,padT+priceH+6+(volH-vh),cw,vh);
+    ctx.globalAlpha=1;
+  }
+  // SMA line
+  if(sma){ctx.strokeStyle=C.sma;ctx.lineWidth=1.5;ctx.beginPath();let started=false;
+    for(let i=0;i<n;i++){if(sma[i]==null)continue;const x=X(i),y=Y(sma[i]);started?ctx.lineTo(x,y):ctx.moveTo(x,y);started=true}
+    ctx.stroke();ctx.lineWidth=1;}
+  // last-price dashed line + tag
+  const last=data[n-1].c,ly=Y(last),lc=last>=market[state.sym].prevClose?C.gain:C.loss;
+  ctx.strokeStyle=lc;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(padL,ly);ctx.lineTo(W-padR,ly);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=lc;const tag=fmt$(last);ctx.fillRect(W-padR+2,ly-8,ctx.measureText(tag).width+10,16);
+  ctx.fillStyle='#fff';ctx.fillText(tag,W-padR+7,ly+3);
+
+  // crosshair
+  if(state.hover>=0&&state.hover<n){const i=state.hover,k=data[i];
+    ctx.strokeStyle=C.ax;ctx.setLineDash([3,3]);
+    ctx.beginPath();ctx.moveTo(X(i),padT);ctx.lineTo(X(i),padT+plotH);ctx.stroke();ctx.setLineDash([]);
+    const o=$('ohlc');o.style.display='block';
+    o.innerHTML=s.lbl(i)+'&ensp;O <b>'+fmt$(k.o)+'</b> H <b>'+fmt$(k.h)+'</b> L <b>'+fmt$(k.l)+'</b> C <b>'+fmt$(k.c)+'</b> Vol <b>'+fmtVol(k.v)+'</b>';
+  } else $('ohlc').style.display='none';
+}
+cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),n=series().c.length;
+  state.hover=Math.floor((e.clientX-r.left-6)/((r.width-60)/n));draw()});
+cv.addEventListener('mouseleave',()=>{state.hover=-1;draw()});
+window.addEventListener('resize',()=>draw());
+/* ================= portfolio & order engine ================= */
+const pf={cash:100000,positions:{},orders:[],fills:[],nextId:1};
+const posQty=s=>pf.positions[s]?pf.positions[s].qty:0;
+const portValue=()=>pf.cash+Object.keys(pf.positions).reduce((a,s)=>a+pf.positions[s].qty*market[s].price,0);
+const now=()=>new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+
+function fill(o,price){
+  price=Math.round(price*100)/100;
+  if(o.side==='buy'){
+    const cost=o.qty*price;
+    if(cost>pf.cash+1e-6){o.status='canceled';toast(o.sym+' buy canceled — not enough buying power');renderTab();return}
+    pf.cash-=cost;
+    const p=pf.positions[o.sym]||{qty:0,avg:0};
+    p.avg=(p.avg*p.qty+cost)/(p.qty+o.qty);p.qty+=o.qty;pf.positions[o.sym]=p;
+  }else{
+    const p=pf.positions[o.sym];const q=Math.min(o.qty,p?p.qty:0);
+    if(!q){o.status='canceled';toast(o.sym+' sell canceled — no shares held');renderTab();return}
+    o.qty=q;pf.cash+=q*price;p.qty-=q;if(p.qty<1e-9)delete pf.positions[o.sym];
+  }
+  o.status='filled';o.fillPrice=price;
+  pf.fills.unshift({ts:now(),sym:o.sym,side:o.side,qty:o.qty,price,total:o.qty*price,type:o.type});
+  toast((o.side==='buy'?'Bought ':'Sold ')+fmtSh(o.qty)+' '+o.sym+' @ '+fmt$(price));
+  renderTab();refreshTicket();
+}
+function checkOrders(){
+  for(const o of pf.orders){
+    if(o.status!=='open')continue;
+    const p=market[o.sym].price;
+    if(o.type==='limit'){
+      if(o.side==='buy'&&p<=o.limit)fill(o,Math.min(p,o.limit));
+      else if(o.side==='sell'&&p>=o.limit)fill(o,Math.max(p,o.limit));
+    }else if(o.type==='stop'){
+      if(o.side==='buy'&&p>=o.stop)fill(o,p);
+      else if(o.side==='sell'&&p<=o.stop)fill(o,p);
+    }else if(o.type==='stoplimit'){
+      if(!o.triggered&&((o.side==='buy'&&p>=o.stop)||(o.side==='sell'&&p<=o.stop)))o.triggered=true;
+      if(o.triggered){
+        if(o.side==='buy'&&p<=o.limit)fill(o,Math.min(p,o.limit));
+        else if(o.side==='sell'&&p>=o.limit)fill(o,Math.max(p,o.limit));
+      }
+    }
+  }
+}
+/* ================= trade ticket ================= */
+let confirmMode=false;
+const T={type:$('ordType'),mode:$('qtyMode'),qty:$('qty'),stop:$('stopPx'),limit:$('limitPx'),
+  err:$('tErr'),btn:$('submitBtn'),est:$('estVal'),estLbl:$('estLbl'),bp:$('bpVal'),bpLbl:$('bpLbl'),qtyLbl:$('qtyLbl')};
+
+function refPrice(){
+  const p=market[state.sym].price,t=T.type.value;
+  if(t==='limit'||t==='stoplimit')return parseFloat(T.limit.value)||p;
+  if(t==='stop')return parseFloat(T.stop.value)||p;
+  return p;
+}
+function ticketCalc(){
+  const ref=refPrice(),amt=parseFloat(T.qty.value)||0;
+  const shares=T.mode.value==='shares'?amt:(ref>0?amt/ref:0);
+  return {ref,shares,cost:shares*ref};
+}
+function refreshTicket(){
+  const st=market[state.sym];
+  $('tSym').textContent=state.sym;$('tPx').textContent=fmt$(st.price);
+  const t=T.type.value;
+  $('rowStop').style.display=(t==='stop'||t==='stoplimit')?'flex':'none';
+  $('rowLimit').style.display=(t==='limit'||t==='stoplimit')?'flex':'none';
+  T.qtyLbl.childNodes[0].textContent=T.mode.value==='shares'?'Shares':'Amount ($)';
+  const {shares,cost}=ticketCalc(),buy=state.side==='buy';
+  T.estLbl.textContent=buy?'Estimated cost':'Estimated credit';
+  T.est.textContent=fmt$(cost||0);
+  T.bpLbl.textContent=buy?'Buying power':state.sym+' available';
+  T.bp.textContent=buy?fmt$(pf.cash):fmtSh(posQty(state.sym))+' sh';
+  // validate
+  let err='';
+  if(T.qty.value!==''&&shares<=0)err='Enter an amount above zero.';
+  if((t==='limit'||t==='stoplimit')&&T.limit.value!==''&&!(parseFloat(T.limit.value)>0))err='Limit price must be above zero.';
+  if((t==='stop'||t==='stoplimit')&&T.stop.value!==''&&!(parseFloat(T.stop.value)>0))err='Stop price must be above zero.';
+  if(!err&&shares>0){
+    if(buy&&cost>pf.cash)err='Not enough buying power ('+fmt$(pf.cash)+').';
+    if(!buy&&shares>posQty(state.sym)+1e-9)err='You hold '+fmtSh(posQty(state.sym))+' shares of '+state.sym+'.';
+  }
+  const needStop=(t==='stop'||t==='stoplimit')&&!(parseFloat(T.stop.value)>0);
+  const needLim=(t==='limit'||t==='stoplimit')&&!(parseFloat(T.limit.value)>0);
+  T.err.textContent=err;
+  T.btn.disabled=!!err||shares<=0||needStop||needLim;
+  if(!confirmMode)T.btn.textContent='Review order';
+}
+function resetConfirm(){confirmMode=false;refreshTicket()}
+['change','input'].forEach(ev=>{[T.type,T.mode,T.qty,T.stop,T.limit].forEach(el=>el.addEventListener(ev,resetConfirm))});
+$('btnBuy').onclick=()=>{state.side='buy';$('btnBuy').classList.add('on');$('btnSell').classList.remove('on');T.btn.classList.remove('sell');resetConfirm()};
+$('btnSell').onclick=()=>{state.side='sell';$('btnSell').classList.add('on');$('btnBuy').classList.remove('on');T.btn.classList.add('sell');resetConfirm()};
+$('maxBtn').onclick=()=>{const ref=refPrice(),buy=state.side==='buy';
+  T.qty.value=T.mode.value==='shares'
+    ?(buy?Math.floor(pf.cash/ref*1e4)/1e4:fmtSh(posQty(state.sym)))
+    :(buy?Math.floor(pf.cash*100)/100:Math.floor(posQty(state.sym)*market[state.sym].price*100)/100);
+  resetConfirm()};
+T.btn.onclick=()=>{
+  const {shares}=ticketCalc(),t=T.type.value,buy=state.side==='buy';
+  if(!confirmMode){confirmMode=true;
+    let d=(buy?'Buy ':'Sell ')+fmtSh(shares)+' '+state.sym;
+    if(t==='limit')d+=' · limit '+fmt$(parseFloat(T.limit.value));
+    if(t==='stop')d+=' · stop '+fmt$(parseFloat(T.stop.value));
+    if(t==='stoplimit')d+=' · stop '+fmt$(parseFloat(T.stop.value))+' / limit '+fmt$(parseFloat(T.limit.value));
+    T.btn.textContent='Confirm — '+d;return;
+  }
+  const o={id:pf.nextId++,sym:state.sym,side:state.side,type:t,qty:shares,
+    limit:parseFloat(T.limit.value)||null,stop:parseFloat(T.stop.value)||null,
+    status:'open',triggered:false,ts:now()};
+  pf.orders.unshift(o);
+  if(t==='market')fill(o,market[o.sym].price);
+  else toast('Order placed: '+o.sym+' '+o.side+' ('+t+')');
+  T.qty.value='';confirmMode=false;renderTab();refreshTicket();updateHeader();
+};
+/* ================= sidebar, tabs, header, tape ================= */
+const rowRefs={};
+function renderList(filter=''){
+  const box=$('stocklist');box.innerHTML='';
+  for(const [sym,name] of STOCKS.map(s=>[s[0],s[1]])){
+    if(filter&&!(sym+' '+name).toLowerCase().includes(filter.toLowerCase()))continue;
+    const st=market[sym],b=document.createElement('button');
+    b.className='srow'+(sym===state.sym?' sel':'');
+    b.innerHTML='<span><span class="sym">'+sym+'</span><br><span class="nm">'+name+'</span></span>'+
+      '<span class="right"><span class="px"></span><br><span class="chip"></span></span>';
+    b.onclick=()=>selectSym(sym);
+    box.appendChild(b);
+    rowRefs[sym]={px:b.querySelector('.px'),chip:b.querySelector('.chip'),row:b};
+    updateRow(sym);
+  }
+}
+function updateRow(sym){const r=rowRefs[sym];if(!r||!r.row.isConnected)return;
+  const st=market[sym],ch=(st.price/st.prevClose-1)*100;
+  r.px.textContent=fmt$(st.price);
+  r.chip.textContent=pct(ch);r.chip.className='chip '+(ch>=0?'up':'down');}
+$('search').addEventListener('input',e=>renderList(e.target.value));
+
+function updateHeader(){
+  const v=portValue();
+  let day=0;for(const s in pf.positions)day+=pf.positions[s].qty*(market[s].price-market[s].prevClose);
+  const tot=v-100000;
+  $('hVal').textContent=fmt$(v);
+  $('hDay').textContent=sign$(day)+' today';$('hDay').className='sub num '+(day>=0?'up':'down');
+  $('hCash').textContent=fmt$(pf.cash);
+  $('hTot').textContent=sign$(tot);$('hTot').className='val num '+(tot>=0?'up':'down');
+  $('hTotPct').textContent=pct(tot/1000);$('hTotPct').className='sub num '+(tot>=0?'up':'down');
+}
+function updateChartHead(){
+  const st=market[state.sym],ch=st.price-st.prevClose,chp=ch/st.prevClose*100;
+  $('cSym').textContent=state.sym;$('cName').textContent=st.name;
+  $('cPx').textContent=fmt$(st.price);
+  $('cChg').textContent=sign$(ch)+' ('+pct(chp)+') today';
+  $('cChg').className='bigchg num '+(ch>=0?'up':'down');
+}
+function selectSym(sym){
+  state.sym=sym;state.hover=-1;confirmMode=false;
+  for(const s in rowRefs)if(rowRefs[s].row.isConnected)rowRefs[s].row.classList.toggle('sel',s===sym);
+  T.limit.value='';T.stop.value='';
+  updateChartHead();refreshTicket();draw();
+}
+document.querySelectorAll('.tf').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tf').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');state.tf=b.dataset.tf;state.hover=-1;draw();});
+$('smaTog').onchange=()=>draw();
+
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');state.tab=b.dataset.tab;renderTab();});
+
+function renderTab(){
+  const el=$('tabbody');
+  if(state.tab==='pos'){
+    const syms=Object.keys(pf.positions);
+    if(!syms.length){el.innerHTML='<div class="empty">No positions yet — pick a stock and place your first practice trade.</div>';return}
+    let h='<table><tr><th>Symbol</th><th>Shares</th><th>Avg cost</th><th>Price</th><th>Market value</th><th>Total return</th><th>Today</th></tr>';
+    for(const s of syms){const p=pf.positions[s],st=market[s];
+      const mv=p.qty*st.price,ret=mv-p.qty*p.avg,retp=ret/(p.qty*p.avg)*100,day=p.qty*(st.price-st.prevClose);
+      h+='<tr style="cursor:pointer" data-sym="'+s+'"><td><b>'+s+'</b><span class="sub">'+st.name+'</span></td>'+
+        '<td class="num">'+fmtSh(p.qty)+'</td><td class="num">'+fmt$(p.avg)+'</td><td class="num">'+fmt$(st.price)+'</td>'+
+        '<td class="num">'+fmt$(mv)+'</td><td class="num '+(ret>=0?'up':'down')+'">'+sign$(ret)+'<span class="sub">'+pct(retp)+'</span></td>'+
+        '<td class="num '+(day>=0?'up':'down')+'">'+sign$(day)+'</td></tr>';}
+    el.innerHTML=h+'</table>';
+  }else if(state.tab==='ord'){
+    const open=pf.orders.filter(o=>o.status==='open');
+    if(!open.length){el.innerHTML='<div class="empty">No open orders. Limit and stop orders wait here until the price crosses your trigger.</div>';return}
+    let h='<table><tr><th>Symbol</th><th>Order</th><th>Qty</th><th>Trigger</th><th>Placed</th><th></th></tr>';
+    for(const o of open){
+      const trig=o.type==='limit'?'Limit '+fmt$(o.limit):o.type==='stop'?'Stop '+fmt$(o.stop):
+        'Stop '+fmt$(o.stop)+' / Lim '+fmt$(o.limit)+(o.triggered?' · armed':'');
+      h+='<tr><td><b>'+o.sym+'</b></td><td style="text-transform:capitalize">'+o.side+' · '+o.type+'</td>'+
+        '<td class="num">'+fmtSh(o.qty)+'</td><td class="num">'+trig+'</td><td>'+o.ts+'</td>'+
+        '<td><button class="cancel" type="button" data-id="'+o.id+'">Cancel</button></td></tr>';}
+    el.innerHTML=h+'</table>';
+  }else{
+    if(!pf.fills.length){el.innerHTML='<div class="empty">No trades yet. Your fills will show up here.</div>';return}
+    let h='<table><tr><th>Time</th><th>Trade</th><th>Qty</th><th>Fill price</th><th>Total</th></tr>';
+    for(const f of pf.fills)h+='<tr><td>'+f.ts+'</td><td><b class="'+(f.side==='buy'?'up':'down')+'" style="text-transform:capitalize">'+f.side+'</b> '+f.sym+' <span class="sub">'+f.type+' order</span></td>'+
+      '<td class="num">'+fmtSh(f.qty)+'</td><td class="num">'+fmt$(f.price)+'</td><td class="num">'+fmt$(f.total)+'</td></tr>';
+    el.innerHTML=h+'</table>';
+  }
+}
+function cancelOrder(id){const o=pf.orders.find(x=>x.id===id);if(o&&o.status==='open'){o.status='canceled';toast('Order canceled');renderTab()}}
+$('tabbody').addEventListener('click',e=>{
+  const cancelBtn=e.target.closest('button.cancel');
+  if(cancelBtn){cancelOrder(parseInt(cancelBtn.dataset.id,10));return}
+  const row=e.target.closest('tr[data-sym]');
+  if(row)selectSym(row.dataset.sym);
+});
+
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;
+  $('toasts').appendChild(t);setTimeout(()=>t.remove(),3600)}
+
+function buildTape(){
+  const half=STOCKS.map(([s])=>{const st=market[s],ch=(st.price/st.prevClose-1)*100;
+    return '<span class="tape-item"><b>'+s+'</b>'+fmt$(st.price)+' <span class="'+(ch>=0?'up':'down')+'" style="color:'+(ch>=0?'#7FD8A9':'#F2A099')+'">'+pct(ch)+'</span></span>'}).join('');
+  $('tape').innerHTML=half+half;
+}
+/* ================= candle guide (infographics) ================= */
+function candleSVG(cands,w,h,pad){
+  w=w||150;h=h||100;pad=pad||10;
+  let lo=Infinity,hi=-Infinity;
+  cands.forEach(k=>{lo=Math.min(lo,k.l);hi=Math.max(hi,k.h)});
+  const Y=v=>pad+(hi-v)/(hi-lo)*(h-2*pad);
+  const slot=(w-2*pad)/cands.length,bw=Math.min(22,slot*.55);
+  let s='<svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" role="img">';
+  cands.forEach((k,i)=>{
+    const x=pad+slot*(i+.5),up=k.c>=k.o,col=up?'#0B7A45':'#C2382E';
+    const y1=Y(Math.max(k.o,k.c)),y2=Y(Math.min(k.o,k.c));
+    s+='<line x1="'+x+'" y1="'+Y(k.h)+'" x2="'+x+'" y2="'+Y(k.l)+'" stroke="'+col+'" stroke-width="2"/>';
+    s+='<rect x="'+(x-bw/2)+'" y="'+y1+'" width="'+bw+'" height="'+Math.max(2,y2-y1)+'" fill="'+col+'" rx="1.5"/>';
+  });
+  return s+'</svg>';
+}
+const PATTERNS=[
+ {g:'Bullish signals',sub:'These tend to show up after a decline and hint that buyers are stepping back in. Look for follow-through — a strong green candle after the pattern — before trusting it.',items:[
+  {n:'Hammer',c:[{o:78,h:82,l:64,c:66},{o:66,h:70,l:52,c:55},{o:54,h:58,l:22,c:57}],
+   t:'After a slide, price gets hammered down during the candle but buyers push it all the way back up, leaving a small body with a long lower wick.',
+   tip:'Lower wick at least 2× the body, closing near the high.'},
+  {n:'Inverted hammer',c:[{o:78,h:82,l:64,c:66},{o:66,h:70,l:52,c:55},{o:53,h:80,l:50,c:57}],
+   t:'Buyers test higher prices after a decline. The rally fades, but the attempt itself shows selling pressure is drying up.',
+   tip:'Needs a green confirmation candle right after.'},
+  {n:'Bullish engulfing',c:[{o:70,h:74,l:58,c:60},{o:58,h:76,l:54,c:75}],
+   t:'A green body completely swallows the previous red body — buyers overwhelmed everything sellers did the candle before.',
+   tip:'The bigger the engulfing body, the stronger the signal.'},
+  {n:'Piercing line',c:[{o:70,h:74,l:52,c:54},{o:48,h:66,l:46,c:63}],
+   t:'Price gaps down, then buyers drive it back above the midpoint of the prior red candle. A partial but meaningful comeback.',
+   tip:'Close must reclaim at least half of the prior body.'},
+  {n:'Morning star',c:[{o:75,h:78,l:55,c:57},{o:52,h:56,l:47,c:50},{o:54,h:74,l:52,c:72}],
+   t:'Three acts: a strong red candle, a small pause candle (the "star"), then a strong green recovery. Classic bottoming pattern.',
+   tip:'The middle candle shows hesitation — the third candle decides.'},
+  {n:'Three white soldiers',c:[{o:30,h:48,l:28,c:45},{o:42,h:62,l:40,c:60},{o:57,h:78,l:55,c:75}],
+   t:'Three solid green candles in a row, each opening inside the last body and closing near its high. Steady, confident buying.',
+   tip:'Small upper wicks = buyers holding control into each close.'}]},
+ {g:'Bearish signals',sub:'The mirror image — these appear after a rise and warn that sellers may be taking over. The same rule applies: wait for confirmation.',items:[
+  {n:'Shooting star',c:[{o:30,h:36,l:26,c:34},{o:36,h:44,l:34,c:42},{o:45,h:76,l:43,c:47}],
+   t:'After a run-up, buyers push price sharply higher but it collapses back by the close, leaving a long upper wick. The rally got rejected.',
+   tip:'Upper wick at least 2× the body, closing near the low.'},
+  {n:'Hanging man',c:[{o:35,h:52,l:33,c:50},{o:52,h:68,l:50,c:66},{o:68,h:72,l:38,c:66}],
+   t:'Looks exactly like a hammer, but at the top of a rise. The deep sell-off during the candle shows cracks forming under the rally.',
+   tip:'Same shape as a hammer — context is everything.'},
+  {n:'Bearish engulfing',c:[{o:45,h:60,l:43,c:58},{o:60,h:63,l:40,c:42}],
+   t:'A red body completely swallows the prior green body. Sellers erased the previous candle\'s gains and then some.',
+   tip:'More reliable at the top of an extended run.'},
+  {n:'Dark cloud cover',c:[{o:45,h:66,l:43,c:64},{o:70,h:72,l:50,c:52}],
+   t:'Price gaps up, then sellers drag it below the midpoint of the prior green candle. Optimism opened the day; fear closed it.',
+   tip:'Close below the halfway point of the prior body.'},
+  {n:'Evening star',c:[{o:40,h:62,l:38,c:60},{o:64,h:70,l:60,c:67},{o:62,h:64,l:40,c:43}],
+   t:'A strong green candle, a small indecisive star at the top, then a strong red candle. The morning star flipped upside down.',
+   tip:'Often marks the exact top of a short-term move.'},
+  {n:'Three black crows',c:[{o:75,h:78,l:55,c:58},{o:60,h:63,l:40,c:43},{o:45,h:48,l:24,c:27}],
+   t:'Three heavy red candles stair-stepping down, each closing near its low. Persistent, organized selling.',
+   tip:'The bearish twin of three white soldiers.'}]},
+ {g:'Indecision',sub:'Neither side is winning. On their own these mean "wait" — but after a strong trend they often precede a reversal.',items:[
+  {n:'Doji',c:[{o:52,h:70,l:34,c:52.5}],
+   t:'Open and close are nearly identical — a tug-of-war that ended in a draw. After a long trend, a doji is a flashing yellow light.',
+   tip:'Watch which way the next candle breaks.'},
+  {n:'Spinning top',c:[{o:48,h:66,l:34,c:53}],
+   t:'A small body with wicks on both sides. Both buyers and sellers took shots; neither landed one. Momentum is stalling.',
+   tip:'A cluster of these often comes before a bigger move.'}]}
+];
+let learnBuilt=false;
+function buildLearn(){
+  if(learnBuilt)return;learnBuilt=true;
+  // anatomy diagram
+  const A=$('anatomy');
+  A.innerHTML='<h3>Anatomy of a candle</h3>'+
+   '<p>The thick part is the <b>body</b> (open → close). The thin lines are <b>wicks</b> — the extremes price touched. Green means it closed above where it opened; red means it closed below.</p>'+
+   '<svg width="340" height="200" viewBox="0 0 340 200" role="img" aria-label="Labeled bullish and bearish candles">'+
+   '<line x1="90" y1="20" x2="90" y2="180" stroke="#0B7A45" stroke-width="2.5"/>'+
+   '<rect x="72" y="55" width="36" height="90" fill="#0B7A45" rx="2"/>'+
+   '<g font-size="11" font-family="system-ui" fill="#68736C">'+
+   '<line x1="98" y1="20" x2="140" y2="20" stroke="#C8C4B8"/><text x="145" y="24">High</text>'+
+   '<line x1="112" y1="55" x2="140" y2="55" stroke="#C8C4B8"/><text x="145" y="59" fill="#1B2420" font-weight="600">Close</text>'+
+   '<line x1="112" y1="145" x2="140" y2="145" stroke="#C8C4B8"/><text x="145" y="149" fill="#1B2420" font-weight="600">Open</text>'+
+   '<line x1="98" y1="180" x2="140" y2="180" stroke="#C8C4B8"/><text x="145" y="184">Low</text>'+
+   '<text x="30" y="40" text-anchor="middle">upper</text><text x="30" y="52" text-anchor="middle">wick</text>'+
+   '<text x="30" y="100" text-anchor="middle" fill="#0B7A45" font-weight="700">body</text>'+
+   '<text x="30" y="162" text-anchor="middle">lower</text><text x="30" y="174" text-anchor="middle">wick</text>'+
+   '</g>'+
+   '<line x1="265" y1="35" x2="265" y2="165" stroke="#C2382E" stroke-width="2.5"/>'+
+   '<rect x="247" y="65" width="36" height="70" fill="#C2382E" rx="2"/>'+
+   '<g font-size="11" font-family="system-ui" fill="#68736C">'+
+   '<text x="292" y="69" fill="#1B2420" font-weight="600">Open</text><text x="292" y="139" fill="#1B2420" font-weight="600">Close</text>'+
+   '<text x="265" y="196" text-anchor="middle">bearish: closed lower</text></g></svg>';
+  const P=$('patterns');
+  P.innerHTML=PATTERNS.map(g=>'<div class="patgroup"><h3>'+g.g+'</h3><p class="gsub">'+g.sub+'</p><div class="cards">'+
+    g.items.map(it=>'<div class="card">'+candleSVG(it.c)+'<h4>'+it.n+'</h4>'+
+      '<span class="badge '+(g.g[0]==='B'&&g.g[3]==='l'?'bull':g.g[0]==='B'?'bear':'neut')+'">'+
+      (g.g==='Bullish signals'?'Bullish':g.g==='Bearish signals'?'Bearish':'Neutral')+'</span>'+
+      '<p>'+it.t+'</p><p class="tip"><b>Watch for:</b> '+it.tip+'</p></div>').join('')+'</div></div>').join('');
+}
+$('openLearn').onclick=()=>{buildLearn();$('learn').classList.add('open');document.body.style.overflow='hidden'};
+$('closeLearn').onclick=()=>{$('learn').classList.remove('open');document.body.style.overflow=''};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('closeLearn').click()});
+/* ================= boot & live loop ================= */
+renderList();updateChartHead();refreshTicket();renderTab();updateHeader();buildTape();draw();
+setInterval(()=>{
+  tickCount++;
+  for(const s in market)tickStock(market[s]);
+  if(tickCount%12===0)pushNewCandles();
+  checkOrders();
+  for(const s in rowRefs)updateRow(s);
+  updateChartHead();updateHeader();
+  $('tPx').textContent=fmt$(market[state.sym].price);
+  if(confirmMode===false)refreshTicket();
+  if(state.tab==='pos'&&Object.keys(pf.positions).length&&tickCount%3===0)renderTab();
+  if(tickCount%8===0)buildTape();
+  draw();
+},1200);
+</script>
+</body>
+</html>
